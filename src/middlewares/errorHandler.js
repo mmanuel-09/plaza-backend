@@ -62,7 +62,11 @@ export function errorHandler(error, req, res, next) {
         : 500;
 
   if (statusCode >= 500) {
-    console.error("Error interno:", error?.name || "Error");
+    if (process.env.NODE_ENV !== "production") {
+      console.error("Error interno:", error);
+    } else {
+      console.error("Error interno:", error?.name || "Error");
+    }
   }
 
   const message =

@@ -1,17 +1,29 @@
-﻿import express from "express";
+﻿
+import express from "express";
 import cors from "cors";
 import helmet from "helmet";
 import cookieParser from "cookie-parser";
-import { rateLimit } from "express-rate-limit";
 
 import { env } from "./config/env.js";
+import { apiLimiter } from "./middlewares/rateLimiters.js";
 import { notFoundHandler } from "./middlewares/notFound.js";
 import { errorHandler } from "./middlewares/errorHandler.js";
+
 import participantRoutes from "./routes/participantRoutes.js";
+import postRoutes from "./routes/postRoutes.js";
+import conversationRoutes from "./routes/conversationRoutes.js";
+import messageRoutes from "./routes/messageRoutes.js";
 
 const app = express();
 
 app.disable("x-powered-by");
+
+// Confianza en un proxy inverso en producción.
+// En desarrollo no se confían encabezados reenviados.
+app.set(
+  "trust proxy",
+  env.NODE_ENV === "production" ? 1 : false
+);
 
 app.use(helmet());
 
@@ -27,17 +39,8 @@ app.use(
 app.use(express.json({ limit: "10kb" }));
 app.use(cookieParser());
 
-const apiLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000,
-  limit: 100,
-  standardHeaders: true,
-  legacyHeaders: false,
-  message: {
-    success: false,
-    message: "Demasiadas solicitudes. Intentá nuevamente más tarde.",
-  },
-});
-
+// Limitador general de la API.
+// El resumen de mensajes no leídos tiene limitadores específicos.
 app.use("/api", apiLimiter);
 
 app.get("/api/health", (req, res) => {
@@ -49,6 +52,9 @@ app.get("/api/health", (req, res) => {
 });
 
 app.use("/api/participants", participantRoutes);
+app.use("/api/posts", postRoutes);
+app.use("/api/conversations", conversationRoutes);
+app.use("/api/messages", messageRoutes);
 
 app.use(notFoundHandler);
 app.use(errorHandler);
