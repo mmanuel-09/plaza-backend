@@ -34,7 +34,7 @@ async function startServer() {
   try {
     await connectDatabase();
 
-    httpServer.listen(env.PORT, () => {
+    httpServer.listen(env.PORT, "0.0.0.0", () => {
       console.log(`Plaza API escuchando en el puerto ${env.PORT}.`);
       console.log("Socket.IO preparado para conexiones.");
     });
