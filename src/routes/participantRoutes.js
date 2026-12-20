@@ -3,6 +3,7 @@
 import {
   createParticipantController,
   getMyParticipantController,
+  getParticipantsController,
   createParticipantSessionController,
   renewParticipantSessionActivityController,
   recoverParticipantSessionCsrfController,
@@ -12,6 +13,7 @@ import {
 import { authenticateParticipant } from "../middlewares/authenticateParticipant.js";
 import { validateRequest } from "../middlewares/validateRequest.js";
 import { validateOrigin } from "../middlewares/validateOrigin.js";
+
 import {
   createParticipantSchema,
   createParticipantSessionSchema,
@@ -23,6 +25,12 @@ router.get(
   "/me",
   authenticateParticipant,
   getMyParticipantController
+);
+
+router.get(
+  "/",
+  authenticateParticipant,
+  getParticipantsController
 );
 
 router.post(

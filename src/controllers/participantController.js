@@ -1,7 +1,9 @@
 ﻿import {
   createParticipant,
   verifyParticipantLogin,
+  listOtherParticipants,
 } from "../services/participantService.js";
+
 import {
   createSession,
   createCsrfToken,
@@ -11,10 +13,12 @@ import {
   revokeSession,
   verifyCsrfToken,
 } from "../services/sessionService.js";
+
 import {
   disconnectSocketsForSession,
   updateSocketSessionExpiry,
 } from "../sockets/socketAuthentication.js";
+
 import {
   clearSessionCookie,
   SESSION_COOKIE_NAME,
@@ -25,6 +29,7 @@ export async function createParticipantController(req, res, next) {
   try {
     const result = await createParticipant(req.validatedBody);
     const session = result.session;
+
     setSessionCookie(res, session.sessionToken, session.expiresAt);
     res.set("Cache-Control", "no-store");
 
@@ -60,6 +65,7 @@ export async function createParticipantSessionController(req, res, next) {
     }
 
     const session = await createSession(login.participant._id);
+
     setSessionCookie(res, session.sessionToken, session.expiresAt);
     res.set("Cache-Control", "no-store");
 
@@ -80,6 +86,23 @@ export async function createParticipantSessionController(req, res, next) {
   }
 }
 
+export async function getParticipantsController(req, res, next) {
+  try {
+    const participants = await listOtherParticipants(req.participant.id);
+
+    res.set("Cache-Control", "no-store");
+
+    return res.status(200).json({
+      success: true,
+      data: {
+        participants,
+      },
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
 export async function renewParticipantSessionActivityController(req, res, next) {
   try {
     const sessionToken = req.cookies?.[SESSION_COOKIE_NAME];
@@ -90,6 +113,7 @@ export async function renewParticipantSessionActivityController(req, res, next) 
     }
 
     setSessionCookie(res, sessionToken, session.expiresAt);
+
     updateSocketSessionExpiry(
       hashSessionToken(sessionToken),
       session.expiresAt
@@ -112,6 +136,7 @@ export async function recoverParticipantSessionCsrfController(req, res, next) {
     const csrfToken = createCsrfToken(sessionToken);
 
     res.set("Cache-Control", "no-store");
+
     return res.status(200).json({
       success: true,
       data: { csrfToken },
@@ -149,6 +174,7 @@ export async function revokeParticipantSessionController(req, res, next) {
     }
 
     clearSessionCookie(res);
+
     return res.status(204).end();
   } catch (error) {
     next(error);

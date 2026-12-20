@@ -88,3 +88,19 @@ export async function verifyParticipantLogin(username, credential) {
   const { credentialHash, ...safeParticipant } = participant;
   return { found: true, participant: safeParticipant };
 }
+
+export async function listOtherParticipants(excludedParticipantId) {
+  const participants = await Participant.find({
+    _id: { $ne: excludedParticipantId },
+  })
+    .select("_id name username createdAt")
+    .sort({ createdAt: -1, _id: -1 })
+    .lean();
+
+  return participants.map(({ _id, name, username, createdAt }) => ({
+    id: _id.toString(),
+    name,
+    username,
+    createdAt,
+  }));
+}

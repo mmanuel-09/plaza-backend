@@ -177,7 +177,7 @@ test("cookie-mutating participant routes run strict Origin validation", () => {
     }));
 
   for (const route of routes.filter((item) =>
-    item.path === "/" ||
+    (item.path === "/" && item.methods.post) ||
     (item.path === "/sessions" && (item.methods.post || item.methods.delete)) ||
     item.path === "/sessions/activity"
   )) {
