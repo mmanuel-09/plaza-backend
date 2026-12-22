@@ -2,11 +2,13 @@
   "name": "plaza-backend",
   "version": "1.0.0",
   "description": "",
-  "main": "index.js",
+  "main": "dist/server.js",
   "scripts": {
+    "build": "tsc",
+    "lint": "tsc --noEmit",
     "test": "node --test",
-    "dev": "node --watch src/server.js",
-    "start": "node src/server.js"
+    "dev": "tsc && node --watch dist/server.js",
+    "start": "node dist/server.js"
   },
   "keywords": [],
   "author": "",
@@ -22,5 +24,12 @@
     "mongoose": "^9.13.6",
     "socket.io": "^4.8.4",
     "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/cookie-parser": "^1.4.10",
+    "@types/cors": "^2.8.19",
+    "@types/express": "^5.0.6",
+    "@types/node": "^24.19.5",
+    "typescript": "^7.1.2"
   }
 }
