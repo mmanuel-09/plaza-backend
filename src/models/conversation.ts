@@ -1,5 +1,4 @@
-
-import mongoose from "mongoose";
+import mongoose, { type InferSchemaType, type Types } from "mongoose";
 
 const conversationSchema = new mongoose.Schema(
   {
@@ -13,13 +12,14 @@ const conversationSchema = new mongoose.Schema(
       ],
       required: true,
       validate: {
-        validator(participants) {
+        validator(participants: Types.ObjectId[]): boolean {
           return (
             participants.length === 2 &&
             participants[0].toString() !== participants[1].toString()
           );
         },
-        message: "Una conversación debe tener exactamente dos participantes diferentes.",
+        message:
+          "Una conversación debe tener exactamente dos participantes diferentes.",
       },
     },
 
@@ -39,7 +39,7 @@ const conversationSchema = new mongoose.Schema(
     lastReadAt: {
       type: Map,
       of: Date,
-      default: () => new Map(),
+      default: () => new Map<string, Date>(),
     },
   },
   {
@@ -54,6 +54,10 @@ conversationSchema.index({
   lastMessageAt: -1,
   _id: -1,
 });
+
+export type ConversationSchemaType = InferSchemaType<
+  typeof conversationSchema
+>;
 
 export const Conversation = mongoose.model(
   "Conversation",
