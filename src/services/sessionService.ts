@@ -16,6 +16,13 @@ export interface CreatedSession {
   expiresAt: Date;
 }
 
+// Identidad mínima populada desde la sesión activa
+export interface SessionParticipant {
+  _id: Types.ObjectId;
+  name: string;
+  username: string;
+}
+
 function hashToken(token: string): string {
   return createHash("sha256")
     .update(token)
@@ -114,7 +121,8 @@ export async function findSessionByTokenHash(tokenHash: unknown) {
       ],
     },
   })
-    .populate({
+    // Tipa el documento populado en lugar de ObjectId
+    .populate<{ participant: SessionParticipant | null }>({
       path: "participant",
       select: "_id name username",
     })

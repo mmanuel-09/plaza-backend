@@ -1,4 +1,8 @@
-import { rateLimit } from "express-rate-limit";
+import type { Request } from "express";
+import {
+  rateLimit,
+  type RateLimitRequestHandler,
+} from "express-rate-limit";
 import { env } from "../config/env.js";
 
 const WINDOW_MS = 15 * 60 * 1000;
@@ -6,7 +10,13 @@ const isProduction = env.NODE_ENV === "production";
 
 const unreadSummaryPath = "/api/conversations/unread-summary";
 
-function isUnreadSummaryRequest(req) {
+export interface LimiterOptions {
+  windowMs?: number;
+  limit?: number;
+}
+
+// Excluye GET /unread-summary porque tiene limitadores propios
+function isUnreadSummaryRequest(req: Request): boolean {
   const requestPath = req.originalUrl
     .split("?")[0]
     .replace(/\/+$/, "");
@@ -17,21 +27,18 @@ function isUnreadSummaryRequest(req) {
   );
 }
 
-// Crea el limitador general de la API.
+// Limitador general de la API
 export function createApiLimiter({
   windowMs = WINDOW_MS,
   limit = isProduction ? 100 : 1000,
-} = {}) {
+}: LimiterOptions = {}): RateLimitRequestHandler {
   return rateLimit({
     windowMs,
     limit,
     standardHeaders: true,
     legacyHeaders: false,
     requestPropertyName: "apiRateLimit",
-
-    // Las notificaciones tienen sus propios limitadores.
     skip: isUnreadSummaryRequest,
-
     message: {
       success: false,
       message: "Demasiadas solicitudes. Intentá nuevamente más tarde.",
@@ -39,33 +46,31 @@ export function createApiLimiter({
   });
 }
 
-// Crea el limitador por IP para el resumen de notificaciones.
+// Limitador por IP para notificaciones (no descuenta respuestas exitosas)
 export function createUnreadSummaryIpLimiter({
   windowMs = WINDOW_MS,
   limit = isProduction ? 100 : 1000,
-} = {}) {
+}: LimiterOptions = {}): RateLimitRequestHandler {
   return rateLimit({
     windowMs,
     limit,
     standardHeaders: true,
     legacyHeaders: false,
     requestPropertyName: "unreadIpRateLimit",
-
-    // Las respuestas exitosas no consumen el límite.
     skipSuccessfulRequests: true,
-
     message: {
       success: false,
-      message: "Demasiadas solicitudes de notificaciones desde esta IP.",
+      message:
+        "Demasiadas solicitudes de notificaciones desde esta IP.",
     },
   });
 }
 
-// Crea el limitador por participante autenticado.
+// Limitador por participante autenticado
 export function createUnreadSummaryParticipantLimiter({
   windowMs = WINDOW_MS,
   limit = isProduction ? 1200 : 2000,
-} = {}) {
+}: LimiterOptions = {}): RateLimitRequestHandler {
   return rateLimit({
     windowMs,
     limit,
@@ -73,8 +78,14 @@ export function createUnreadSummaryParticipantLimiter({
     legacyHeaders: false,
     requestPropertyName: "unreadParticipantRateLimit",
 
-    // La identidad proviene exclusivamente de la sesión autenticada.
-    keyGenerator: (req) => req.participant.id,
+    // Usa solo la identidad validada por la sesión
+    keyGenerator: (req: Request): string => {
+      if (!req.participant) {
+        throw new TypeError("Se requiere un participante autenticado.");
+      }
+
+      return req.participant.id;
+    },
 
     message: {
       success: false,
@@ -84,7 +95,7 @@ export function createUnreadSummaryParticipantLimiter({
   });
 }
 
-// Instancias utilizadas realmente por Plaza.
+// Instancias activas usadas por las rutas y app.ts
 export const apiLimiter = createApiLimiter();
 
 export const unreadSummaryIpLimiter =
