@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+// Contenido obligatorio y recortado para mensajes privados
 export const createMessageSchema = z
   .object({
     content: z
@@ -9,3 +10,5 @@ export const createMessageSchema = z
       .max(5000, "El mensaje no puede superar los 5000 caracteres."),
   })
   .strict();
+
+export type CreateMessageInput = z.infer<typeof createMessageSchema>;

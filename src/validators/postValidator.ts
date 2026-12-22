@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+// Regla compartida para crear y editar publicaciones
 const contentSchema = z
   .string()
   .trim()
@@ -18,6 +19,7 @@ export const updatePostSchema = z
   })
   .strict();
 
+// Query params de paginación por cursor (limit entre 1 y 50)
 export const postPaginationSchema = z
   .object({
     limit: z
@@ -34,7 +36,19 @@ export const postPaginationSchema = z
   })
   .strict();
 
-export function decodePostCursor(cursor) {
+export interface PostCursor {
+  createdAt: Date;
+  id: string;
+}
+
+// Contrato mínimo para aceptar documentos Mongoose o mocks en tests
+export interface PostCursorSource {
+  createdAt: Date;
+  _id: { toString(): string };
+}
+
+// Decodifica y valida base64url canónico, estructura exacta e ISO válido
+export function decodePostCursor(cursor: unknown): PostCursor | null {
   try {
     if (
       typeof cursor !== "string" ||
@@ -49,36 +63,48 @@ export function decodePostCursor(cursor) {
       return null;
     }
 
-    const payload = JSON.parse(decoded);
-    const keys = Object.keys(payload).sort();
+    // Parseo seguro antes de leer propiedades (evita any implícito)
+    const payload: unknown = JSON.parse(decoded);
+
+    if (
+      typeof payload !== "object" ||
+      payload === null ||
+      Array.isArray(payload)
+    ) {
+      return null;
+    }
+
+    const record = payload as Record<string, unknown>;
+    const keys = Object.keys(record).sort();
 
     if (
       keys.length !== 2 ||
       keys[0] !== "createdAt" ||
       keys[1] !== "id" ||
-      typeof payload.createdAt !== "string" ||
-      typeof payload.id !== "string" ||
-      !/^[a-f\d]{24}$/i.test(payload.id)
+      typeof record.createdAt !== "string" ||
+      typeof record.id !== "string" ||
+      !/^[a-f\d]{24}$/i.test(record.id)
     ) {
       return null;
     }
 
-    const createdAt = new Date(payload.createdAt);
+    const createdAt = new Date(record.createdAt);
 
     if (
       Number.isNaN(createdAt.getTime()) ||
-      createdAt.toISOString() !== payload.createdAt
+      createdAt.toISOString() !== record.createdAt
     ) {
       return null;
     }
 
-    return { createdAt, id: payload.id };
+    return { createdAt, id: record.id };
   } catch {
     return null;
   }
 }
 
-export function encodePostCursor(post) {
+// Serializa fecha e ID para la página siguiente
+export function encodePostCursor(post: PostCursorSource): string {
   return Buffer.from(
     JSON.stringify({
       createdAt: post.createdAt.toISOString(),
@@ -87,3 +113,7 @@ export function encodePostCursor(post) {
     "utf8"
   ).toString("base64url");
 }
+
+export type CreatePostInput = z.infer<typeof createPostSchema>;
+export type UpdatePostInput = z.infer<typeof updatePostSchema>;
+export type PostPaginationQuery = z.infer<typeof postPaginationSchema>;

@@ -1,5 +1,6 @@
 ﻿import { z } from "zod";
 
+// Normaliza y restringe el formato del apodo
 const usernameSchema = z
   .string()
   .trim()
@@ -11,6 +12,7 @@ const usernameSchema = z
     "El apodo solo puede contener letras, números, puntos, guiones y guiones bajos."
   );
 
+// Payload de registro de participante
 export const createParticipantSchema = z
   .object({
     name: z
@@ -23,6 +25,7 @@ export const createParticipantSchema = z
   })
   .strict();
 
+// Payload de login con credencial base64url de 32 bytes (43 caracteres)
 export const createParticipantSessionSchema = z
   .object({
     username: usernameSchema,
@@ -31,3 +34,8 @@ export const createParticipantSessionSchema = z
       .regex(/^[A-Za-z0-9_-]{43}$/, "La credencial no es válida."),
   })
   .strict();
+
+export type CreateParticipantInput = z.infer<typeof createParticipantSchema>;
+export type CreateParticipantSessionInput = z.infer<
+  typeof createParticipantSessionSchema
+>;
