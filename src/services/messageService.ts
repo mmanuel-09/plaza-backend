@@ -1,17 +1,36 @@
-
-import mongoose from "mongoose";
+import mongoose, { type ClientSession, type Types } from "mongoose";
 import { Conversation } from "../models/conversation.js";
 import { Message } from "../models/message.js";
 
 const DEFAULT_MESSAGE_LIMIT = 50;
 
-function createRequestError(status, message) {
-  const error = new Error(message);
+interface HttpError extends Error {
+  status: number;
+}
+
+interface MessageSource {
+  _id: Types.ObjectId | string;
+  conversation: Types.ObjectId | string;
+  sender: Types.ObjectId | string;
+  content: string;
+  createdAt: Date;
+}
+
+export interface MessageDto {
+  id: string;
+  conversationId: string;
+  senderId: string;
+  content: string;
+  createdAt: Date;
+}
+
+function createRequestError(status: number, message: string): HttpError {
+  const error = new Error(message) as HttpError;
   error.status = status;
   return error;
 }
 
-function requireValidId(id) {
+function requireValidId(id: unknown): Types.ObjectId {
   if (typeof id !== "string" || !/^[a-f\d]{24}$/i.test(id)) {
     throw createRequestError(400, "El identificador no es válido.");
   }
@@ -19,7 +38,7 @@ function requireValidId(id) {
   return new mongoose.Types.ObjectId(id);
 }
 
-function toMessageDto(message) {
+function toMessageDto(message: MessageSource): MessageDto {
   return {
     id: message._id.toString(),
     conversationId: message.conversation.toString(),
@@ -29,21 +48,22 @@ function toMessageDto(message) {
   };
 }
 
+// Verifica que la conversación exista y el participante tenga acceso
 async function findConversationForParticipant(
-  conversationId,
-  participantId,
-  session = null
+  conversationId: unknown,
+  participantId: unknown,
+  session: ClientSession | null = null
 ) {
   const conversationObjectId = requireValidId(conversationId);
   const participantObjectId = requireValidId(participantId);
 
-  let query = Conversation.findOne({
+  const query = Conversation.findOne({
     _id: conversationObjectId,
     participants: participantObjectId,
   });
 
   if (session) {
-    query = query.session(session);
+    query.session(session);
   }
 
   const conversation = await query;
@@ -58,10 +78,11 @@ async function findConversationForParticipant(
   return conversation;
 }
 
+// Trae los últimos mensajes en orden cronológico ascendente
 export async function listMessages(
-  conversationId,
-  authenticatedParticipantId
-) {
+  conversationId: unknown,
+  authenticatedParticipantId: unknown
+): Promise<MessageDto[]> {
   const conversation = await findConversationForParticipant(
     conversationId,
     authenticatedParticipantId
@@ -77,20 +98,16 @@ export async function listMessages(
   return messages.reverse().map(toMessageDto);
 }
 
+// Guarda el mensaje y avanza lastMessageAt atómicamente con $max
 export async function createMessage(
-  conversationId,
-  authenticatedParticipantId,
-  content
-) {
-  const participantObjectId = requireValidId(
-    authenticatedParticipantId
-  );
+  conversationId: unknown,
+  authenticatedParticipantId: unknown,
+  content: unknown
+): Promise<MessageDto> {
+  const participantObjectId = requireValidId(authenticatedParticipantId);
 
   if (typeof content !== "string" || !content.trim()) {
-    throw createRequestError(
-      400,
-      "El mensaje no puede estar vacío."
-    );
+    throw createRequestError(400, "El mensaje no puede estar vacío.");
   }
 
   const normalizedContent = content.trim();
@@ -103,7 +120,7 @@ export async function createMessage(
   }
 
   const session = await mongoose.startSession();
-  let createdMessage;
+  let createdMessage: MessageSource | undefined;
 
   try {
     await session.withTransaction(async () => {
@@ -113,9 +130,16 @@ export async function createMessage(
         session
       );
 
-      const senderId = conversation.participants.find(
-        (id) => id.equals(participantObjectId)
+      const senderId = conversation.participants.find((id) =>
+        id.equals(participantObjectId)
       );
+
+      if (!senderId) {
+        throw createRequestError(
+          404,
+          "La conversación no existe o no tenés acceso a ella."
+        );
+      }
 
       const message = new Message({
         conversation: conversation._id,
@@ -148,23 +172,21 @@ export async function createMessage(
   return toMessageDto(createdMessage);
 }
 
+// Elimina el mensaje solo si pertenece al autor y recalcula lastMessageAt
 export async function deleteMessage(
-  messageId,
-  authenticatedParticipantId
-) {
+  messageId: unknown,
+  authenticatedParticipantId: unknown
+): Promise<{ id: string }> {
   const messageObjectId = requireValidId(messageId);
-  const participantObjectId = requireValidId(
-    authenticatedParticipantId
-  );
+  const participantObjectId = requireValidId(authenticatedParticipantId);
 
   const session = await mongoose.startSession();
-  let deletedMessageId;
+  let deletedMessageId: string | undefined;
 
   try {
     await session.withTransaction(async () => {
-      const message = await Message.findById(messageObjectId).session(
-        session
-      );
+      const message =
+        await Message.findById(messageObjectId).session(session);
 
       if (!message) {
         throw createRequestError(404, "El mensaje no existe.");

@@ -4,28 +4,40 @@
   randomBytes,
   timingSafeEqual,
 } from "node:crypto";
+import type { ClientSession, Types } from "mongoose";
 import { Session } from "../models/Session.js";
 import { env } from "../config/env.js";
 
 const SESSION_INACTIVITY_MS = 60 * 60 * 1000;
 
-function hashToken(token) {
+export interface CreatedSession {
+  sessionToken: string;
+  csrfToken: string;
+  expiresAt: Date;
+}
+
+function hashToken(token: string): string {
   return createHash("sha256")
     .update(token)
     .digest("hex");
 }
 
-export function hashSessionToken(token) {
+export function hashSessionToken(token: string): string {
   return hashToken(token);
 }
 
-export function createCsrfToken(sessionToken) {
+// Firma HMAC del token CSRF ligada al token de sesión actual
+export function createCsrfToken(sessionToken: string): string {
   return createHmac("sha256", env.CSRF_SECRET)
     .update(sessionToken)
     .digest("base64url");
 }
 
-export function verifyCsrfToken(token, sessionToken) {
+// Comparación en tiempo constante para evitar timing attacks
+export function verifyCsrfToken(
+  token: unknown,
+  sessionToken: unknown
+): boolean {
   if (
     typeof token !== "string" ||
     !/^[A-Za-z0-9_-]{43}$/.test(token) ||
@@ -38,11 +50,17 @@ export function verifyCsrfToken(token, sessionToken) {
   const supplied = Buffer.from(token, "ascii");
   const expected = Buffer.from(createCsrfToken(sessionToken), "ascii");
 
-  return supplied.length === expected.length &&
-    timingSafeEqual(supplied, expected);
+  return (
+    supplied.length === expected.length &&
+    timingSafeEqual(supplied, expected)
+  );
 }
 
-export async function createSession(participantId, mongoSession) {
+// Crea y persiste una sesión (acepta transacción opcional)
+export async function createSession(
+  participantId: Types.ObjectId | string,
+  mongoSession?: ClientSession | null
+): Promise<CreatedSession> {
   const sessionToken = randomBytes(32).toString("base64url");
   const csrfToken = createCsrfToken(sessionToken);
 
@@ -71,11 +89,12 @@ export async function createSession(participantId, mongoSession) {
   };
 }
 
-export async function findSessionByToken(token) {
+export async function findSessionByToken(token: string) {
   return findSessionByTokenHash(hashSessionToken(token));
 }
 
-export async function findSessionByTokenHash(tokenHash) {
+// Busca sesión vigente por hash SHA-256 (expiración deslizante de 1 h)
+export async function findSessionByTokenHash(tokenHash: unknown) {
   if (typeof tokenHash !== "string" || !/^[a-f0-9]{64}$/i.test(tokenHash)) {
     return null;
   }
@@ -102,7 +121,8 @@ export async function findSessionByTokenHash(tokenHash) {
     .lean();
 }
 
-export async function renewSessionActivity(token) {
+// Extiende lastActivityAt y expiresAt usando pipeline atómico
+export async function renewSessionActivity(token: string) {
   return Session.findOneAndUpdate(
     {
       tokenHash: hashToken(token),
@@ -141,7 +161,7 @@ export async function renewSessionActivity(token) {
   ).lean();
 }
 
-export async function revokeSession(token) {
+export async function revokeSession(token: string) {
   const tokenHash = hashToken(token);
 
   return Session.deleteOne({ tokenHash });
