@@ -1,4 +1,4 @@
-﻿import { createServer } from "node:http";
+﻿import { createServer, type IncomingMessage } from "node:http";
 import { Server } from "socket.io";
 
 import app from "./app.js";
@@ -10,6 +10,11 @@ import {
 import { isAllowedOrigin } from "./middlewares/validateOrigin.js";
 import { configureSocketAuthentication } from "./sockets/socketAuthentication.js";
 
+interface ErrorWithMeta {
+  name?: string;
+  code?: string;
+}
+
 const httpServer = createServer(app);
 
 const io = new Server(httpServer, {
@@ -18,7 +23,11 @@ const io = new Server(httpServer, {
     credentials: true,
     methods: ["GET", "POST"],
   },
-  allowRequest: (request, callback) => {
+  // Valida el origen antes de completar el handshake WebSocket
+  allowRequest: (
+    request: IncomingMessage,
+    callback: (err: string | null | undefined, success: boolean) => void
+  ): void => {
     callback(null, isAllowedOrigin(request.headers.origin));
   },
   pingTimeout: 20000,
@@ -30,7 +39,22 @@ app.set("io", io);
 
 let isShuttingDown = false;
 
-async function startServer() {
+// Extrae name/code sin depender de any en los catch
+function getErrorLabel(error: unknown, includeCode = false): string {
+  if (typeof error !== "object" || error === null) {
+    return "Error";
+  }
+
+  const err = error as ErrorWithMeta;
+  if (includeCode && typeof err.code === "string" && err.code) {
+    return err.code;
+  }
+
+  return typeof err.name === "string" && err.name ? err.name : "Error";
+}
+
+// Conecta MongoDB y abre el servidor HTTP en 0.0.0.0 para Render
+async function startServer(): Promise<void> {
   try {
     await connectDatabase();
 
@@ -38,15 +62,15 @@ async function startServer() {
       console.log(`Plaza API escuchando en el puerto ${env.PORT}.`);
       console.log("Socket.IO preparado para conexiones.");
     });
-  } catch (error) {
-    console.error("No se pudo iniciar Plaza:", error?.name || "Error");
+  } catch (error: unknown) {
+    console.error("No se pudo iniciar Plaza:", getErrorLabel(error));
 
     try {
       await disconnectDatabase();
-    } catch (disconnectError) {
+    } catch (disconnectError: unknown) {
       console.error(
         "Error al cerrar MongoDB:",
-        disconnectError?.name || "Error"
+        getErrorLabel(disconnectError)
       );
     }
 
@@ -54,15 +78,16 @@ async function startServer() {
   }
 }
 
-async function shutdown(signal) {
+// Cierre ordenado de Socket.IO y MongoDB ante SIGINT/SIGTERM
+async function shutdown(signal: NodeJS.Signals): Promise<void> {
   if (isShuttingDown) return;
 
   isShuttingDown = true;
   console.log(`\nRecibida señal ${signal}. Cerrando Plaza...`);
 
   try {
-    await new Promise((resolve, reject) => {
-      io.close((error) => {
+    await new Promise<void>((resolve, reject) => {
+      io.close((error?: Error) => {
         if (error) reject(error);
         else resolve();
       });
@@ -72,8 +97,8 @@ async function shutdown(signal) {
 
     console.log("Plaza se cerró correctamente.");
     process.exitCode = 0;
-  } catch (error) {
-    console.error("Error durante el cierre:", error?.name || "Error");
+  } catch (error: unknown) {
+    console.error("Error durante el cierre:", getErrorLabel(error));
     process.exitCode = 1;
   }
 }
@@ -81,8 +106,8 @@ async function shutdown(signal) {
 process.once("SIGINT", () => void shutdown("SIGINT"));
 process.once("SIGTERM", () => void shutdown("SIGTERM"));
 
-httpServer.on("error", (error) => {
-  console.error("Error del servidor HTTP:", error?.code || error?.name || "Error");
+httpServer.on("error", (error: unknown) => {
+  console.error("Error del servidor HTTP:", getErrorLabel(error, true));
   process.exitCode = 1;
 });
 

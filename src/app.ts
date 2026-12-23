@@ -1,5 +1,4 @@
-﻿
-import express from "express";
+﻿import express, { type Express, type Request, type Response } from "express";
 import cors from "cors";
 import helmet from "helmet";
 import cookieParser from "cookie-parser";
@@ -14,12 +13,11 @@ import postRoutes from "./routes/postRoutes.js";
 import conversationRoutes from "./routes/conversationRoutes.js";
 import messageRoutes from "./routes/messageRoutes.js";
 
-const app = express();
+const app: Express = express();
 
 app.disable("x-powered-by");
 
-// Confianza en un proxy inverso en producción.
-// En desarrollo no se confían encabezados reenviados.
+// Confía en un proxy inverso en producción (Render)
 app.set(
   "trust proxy",
   env.NODE_ENV === "production" ? 1 : false
@@ -39,11 +37,11 @@ app.use(
 app.use(express.json({ limit: "10kb" }));
 app.use(cookieParser());
 
-// Limitador general de la API.
-// El resumen de mensajes no leídos tiene limitadores específicos.
+// Limitador general de la API (unread-summary usa limitadores propios)
 app.use("/api", apiLimiter);
 
-app.get("/api/health", (req, res) => {
+// Health check para monitoreo en Render
+app.get("/api/health", (_req: Request, res: Response): void => {
   res.status(200).json({
     success: true,
     message: "Plaza API funcionando correctamente.",
