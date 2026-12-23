@@ -16,13 +16,13 @@ const [
   { default: messageRoutes },
   { default: app },
 ] = await Promise.all([
-  import("../src/models/conversation.js"),
-  import("../src/models/message.js"),
-  import("../src/services/messageService.js"),
-  import("../src/controllers/messageController.js"),
-  import("../src/validators/messageParamsValidator.js"),
-  import("../src/routes/messageRoutes.js"),
-  import("../src/app.js"),
+  import("../dist/models/conversation.js"),
+  import("../dist/models/message.js"),
+  import("../dist/services/messageService.js"),
+  import("../dist/controllers/messageController.js"),
+  import("../dist/validators/messageParamsValidator.js"),
+  import("../dist/routes/messageRoutes.js"),
+  import("../dist/app.js"),
 ]);
 
 const PARTICIPANT_A = "000000000000000000000010";

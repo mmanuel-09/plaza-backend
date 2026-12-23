@@ -23,15 +23,15 @@ const [
     unreadSummaryParticipantLimiter,
   },
 ] = await Promise.all([
-  import("../src/models/conversation.js"),
-  import("../src/models/message.js"),
-  import("../src/services/conversationService.js"),
-  import("../src/validators/conversationValidator.js"),
-  import("../src/middlewares/validateParams.js"),
-  import("../src/controllers/conversationController.js"),
-  import("../src/routes/conversationRoutes.js"),
-  import("../src/middlewares/authenticateParticipant.js"),
-  import("../src/middlewares/rateLimiters.js"),
+  import("../dist/models/conversation.js"),
+  import("../dist/models/message.js"),
+  import("../dist/services/conversationService.js"),
+  import("../dist/validators/conversationValidator.js"),
+  import("../dist/middlewares/validateParams.js"),
+  import("../dist/controllers/conversationController.js"),
+  import("../dist/routes/conversationRoutes.js"),
+  import("../dist/middlewares/authenticateParticipant.js"),
+  import("../dist/middlewares/rateLimiters.js"),
 ]);
 
 function createResponse() {

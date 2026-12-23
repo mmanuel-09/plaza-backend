@@ -2,21 +2,21 @@
 
 import { randomBytes } from "node:crypto";
 
-import { env } from "../src/config/env.js";
+import { env } from "../dist/config/env.js";
 
 import {
   connectDatabase,
   disconnectDatabase,
-} from "../src/config/database.js";
+} from "../dist/config/database.js";
 
-import { Participant } from "../src/models/Participant.js";
-import { Conversation } from "../src/models/conversation.js";
-import { Message } from "../src/models/message.js";
+import { Participant } from "../dist/models/Participant.js";
+import { Conversation } from "../dist/models/conversation.js";
+import { Message } from "../dist/models/message.js";
 
 import {
   createMessage,
   deleteMessage,
-} from "../src/services/messageService.js";
+} from "../dist/services/messageService.js";
 
 if (env.NODE_ENV === "production") {
   throw new Error(

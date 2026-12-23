@@ -11,7 +11,7 @@ const {
   createApiLimiter,
   createUnreadSummaryIpLimiter,
   createUnreadSummaryParticipantLimiter,
-} = await import("../src/middlewares/rateLimiters.js");
+} = await import("../dist/middlewares/rateLimiters.js");
 
 // Inicia un servidor HTTP temporal para cada prueba.
 async function startTestServer(app, t) {

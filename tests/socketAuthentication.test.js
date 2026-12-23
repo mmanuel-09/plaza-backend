@@ -20,12 +20,12 @@ const [
   },
   { isAllowedOrigin },
 ] = await Promise.all([
-  import("../src/models/Session.js"),
-  import("../src/config/session.js"),
-  import("../src/sockets/socketAuthentication.js"),
-  import("../src/services/sessionService.js"),
-  import("../src/controllers/participantController.js"),
-  import("../src/middlewares/validateOrigin.js"),
+  import("../dist/models/Session.js"),
+  import("../dist/config/session.js"),
+  import("../dist/sockets/socketAuthentication.js"),
+  import("../dist/services/sessionService.js"),
+  import("../dist/controllers/participantController.js"),
+  import("../dist/middlewares/validateOrigin.js"),
 ]);
 
 function createSocket(token) {

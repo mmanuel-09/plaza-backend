@@ -14,13 +14,13 @@ const [
   { authenticateParticipant },
   { default: participantRoutes },
 ] = await Promise.all([
-  import("../src/services/sessionService.js"),
-  import("../src/controllers/participantController.js"),
-  import("../src/middlewares/validateOrigin.js"),
-  import("../src/middlewares/errorHandler.js"),
-  import("../src/models/Session.js"),
-  import("../src/middlewares/authenticateParticipant.js"),
-  import("../src/routes/participantRoutes.js"),
+  import("../dist/services/sessionService.js"),
+  import("../dist/controllers/participantController.js"),
+  import("../dist/middlewares/validateOrigin.js"),
+  import("../dist/middlewares/errorHandler.js"),
+  import("../dist/models/Session.js"),
+  import("../dist/middlewares/authenticateParticipant.js"),
+  import("../dist/routes/participantRoutes.js"),
 ]);
 
 function createResponse() {

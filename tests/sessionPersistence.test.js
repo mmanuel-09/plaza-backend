@@ -14,12 +14,12 @@ const [
   { renewParticipantSessionActivityController },
   { SESSION_COOKIE_NAME },
 ] = await Promise.all([
-  import("../src/models/Participant.js"),
-  import("../src/models/Session.js"),
-  import("../src/services/participantService.js"),
-  import("../src/services/sessionService.js"),
-  import("../src/controllers/participantController.js"),
-  import("../src/config/session.js"),
+  import("../dist/models/Participant.js"),
+  import("../dist/models/Session.js"),
+  import("../dist/services/participantService.js"),
+  import("../dist/services/sessionService.js"),
+  import("../dist/controllers/participantController.js"),
+  import("../dist/config/session.js"),
 ]);
 
 test("registration binds participant and session writes to one transaction", async (t) => {

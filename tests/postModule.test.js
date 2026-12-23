@@ -24,12 +24,12 @@ const [
   { default: postRoutes },
   { default: app },
 ] = await Promise.all([
-  import("../src/models/Post.js"),
-  import("../src/services/postService.js"),
-  import("../src/validators/postValidator.js"),
-  import("../src/controllers/postController.js"),
-  import("../src/routes/postRoutes.js"),
-  import("../src/app.js"),
+  import("../dist/models/Post.js"),
+  import("../dist/services/postService.js"),
+  import("../dist/validators/postValidator.js"),
+  import("../dist/controllers/postController.js"),
+  import("../dist/routes/postRoutes.js"),
+  import("../dist/app.js"),
 ]);
 
 function createResponse() {
