@@ -1,3 +1,4 @@
+import type { NextFunction, Request, Response } from "express";
 import {
   createConversation,
   listConversations,
@@ -5,77 +6,108 @@ import {
   markConversationAsRead,
   getUnreadSummary,
 } from "../services/conversationService.js";
+import type {
+  ConversationIdParams,
+  CreateConversationInput,
+} from "../validators/conversationValidator.js";
 
-export async function createConversationController(req, res, next) {
+// Crea o recupera una conversación con otro participante
+export async function createConversationController(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
   try {
+    const body = req.validatedBody as CreateConversationInput;
     const conversation = await createConversation(
-      req.participant.id,
-      req.validatedBody.participantId
+      req.participant!.id,
+      body.participantId
     );
 
-    return res.status(201).json({
+    res.status(201).json({
       success: true,
       data: conversation,
     });
-  } catch (error) {
+  } catch (error: unknown) {
     next(error);
   }
 }
 
-export async function listConversationsController(req, res, next) {
+// Lista todas las conversaciones del participante autenticado
+export async function listConversationsController(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
   try {
-    const conversations = await listConversations(req.participant.id);
+    const conversations = await listConversations(req.participant!.id);
 
-    return res.status(200).json({
+    res.status(200).json({
       success: true,
       data: conversations,
     });
-  } catch (error) {
+  } catch (error: unknown) {
     next(error);
   }
 }
 
-export async function getUnreadSummaryController(req, res, next) {
+// Devuelve el conteo y detalle de mensajes entrantes no leídos
+export async function getUnreadSummaryController(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
   try {
-    const data = await getUnreadSummary(req.participant.id);
+    const data = await getUnreadSummary(req.participant!.id);
 
-    return res.status(200).json({
+    res.status(200).json({
       success: true,
       data,
     });
-  } catch (error) {
+  } catch (error: unknown) {
     next(error);
   }
 }
 
-export async function getConversationByIdController(req, res, next) {
+// Obtiene una conversación verificando acceso del participante
+export async function getConversationByIdController(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
   try {
     const conversation = await getConversationById(
       req.params.id,
-      req.participant.id
+      req.participant!.id
     );
 
-    return res.status(200).json({
+    res.status(200).json({
       success: true,
       data: conversation,
     });
-  } catch (error) {
+  } catch (error: unknown) {
     next(error);
   }
 }
 
-export async function markConversationAsReadController(req, res, next) {
+// Actualiza lastReadAt de la conversación para el participante actual
+export async function markConversationAsReadController(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
   try {
+    const params = req.validatedParams as ConversationIdParams;
     const data = await markConversationAsRead(
-      req.validatedParams.id,
-      req.participant.id
+      params.id,
+      req.participant!.id
     );
 
-    return res.status(200).json({
+    res.status(200).json({
       success: true,
       data,
     });
-  } catch (error) {
+  } catch (error: unknown) {
     next(error);
   }
 }

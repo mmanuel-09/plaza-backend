@@ -1,80 +1,108 @@
+import type { NextFunction, Request, Response } from "express";
 import {
   createPost,
   deletePost,
   listPosts,
   updatePost,
 } from "../services/postService.js";
-import { postPaginationSchema } from "../validators/postValidator.js";
+import {
+  postPaginationSchema,
+  type CreatePostInput,
+  type UpdatePostInput,
+} from "../validators/postValidator.js";
 
-function invalidPagination(res) {
-  return res.status(400).json({
+function invalidPagination(res: Response): void {
+  res.status(400).json({
     success: false,
     message: "Los parámetros de paginación no son válidos.",
   });
 }
 
-export async function createPostController(req, res, next) {
+// Crea una publicación asociada al participante autenticado
+export async function createPostController(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
   try {
+    const body = req.validatedBody as CreatePostInput;
     const post = await createPost(
-      req.participant.id,
-      req.participant.name,
-      req.validatedBody.content
+      req.participant!.id,
+      req.participant!.name,
+      body.content
     );
 
-    return res.status(201).json({
+    res.status(201).json({
       success: true,
       data: post,
     });
-  } catch (error) {
+  } catch (error: unknown) {
     next(error);
   }
 }
 
-export async function listPostsController(req, res, next) {
+// Lista publicaciones paginadas por cursor
+export async function listPostsController(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
   const result = postPaginationSchema.safeParse(req.query);
 
   if (!result.success) {
-    return invalidPagination(res);
+    invalidPagination(res);
+    return;
   }
 
   try {
     const posts = await listPosts(result.data);
 
-    return res.status(200).json({
+    res.status(200).json({
       success: true,
       data: posts,
     });
-  } catch (error) {
+  } catch (error: unknown) {
     next(error);
   }
 }
 
-export async function updatePostController(req, res, next) {
+// Edita el contenido de una publicación propia
+export async function updatePostController(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
   try {
+    const body = req.validatedBody as UpdatePostInput;
     const post = await updatePost(
       req.params.id,
-      req.participant.id,
-      req.validatedBody.content
+      req.participant!.id,
+      body.content
     );
 
-    return res.status(200).json({
+    res.status(200).json({
       success: true,
       data: post,
     });
-  } catch (error) {
+  } catch (error: unknown) {
     next(error);
   }
 }
 
-export async function deletePostController(req, res, next) {
+// Elimina una publicación propia
+export async function deletePostController(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
   try {
-    const result = await deletePost(req.params.id, req.participant.id);
+    const result = await deletePost(req.params.id, req.participant!.id);
 
-    return res.status(200).json({
+    res.status(200).json({
       success: true,
       data: result,
     });
-  } catch (error) {
+  } catch (error: unknown) {
     next(error);
   }
 }

@@ -1,55 +1,74 @@
-
+import type { NextFunction, Request, Response } from "express";
 import {
   listMessages,
   createMessage,
   deleteMessage,
 } from "../services/messageService.js";
+import type { MessageIdParams } from "../validators/messageParamsValidator.js";
+import type { CreateMessageInput } from "../validators/messageValidator.js";
 
-export async function listMessagesController(req, res, next) {
+// Lista los mensajes recientes de una conversación
+export async function listMessagesController(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
   try {
     const messages = await listMessages(
       req.params.id,
-      req.participant.id
+      req.participant!.id
     );
 
-    return res.status(200).json({
+    res.status(200).json({
       success: true,
       data: messages,
     });
-  } catch (error) {
+  } catch (error: unknown) {
     next(error);
   }
 }
 
-export async function createMessageController(req, res, next) {
+// Crea un mensaje nuevo dentro de la conversación indicada
+export async function createMessageController(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
   try {
+    const body = req.validatedBody as CreateMessageInput;
     const message = await createMessage(
       req.params.id,
-      req.participant.id,
-      req.validatedBody.content
+      req.participant!.id,
+      body.content
     );
 
-    return res.status(201).json({
+    res.status(201).json({
       success: true,
       data: message,
     });
-  } catch (error) {
+  } catch (error: unknown) {
     next(error);
   }
 }
 
-export async function deleteMessageController(req, res, next) {
+// Elimina un mensaje propio del participante autenticado
+export async function deleteMessageController(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
   try {
+    const params = req.validatedParams as MessageIdParams;
     const result = await deleteMessage(
-      req.validatedParams.id,
-      req.participant.id
+      params.id,
+      req.participant!.id
     );
 
-    return res.status(200).json({
+    res.status(200).json({
       success: true,
       data: result,
     });
-  } catch (error) {
+  } catch (error: unknown) {
     next(error);
   }
 }

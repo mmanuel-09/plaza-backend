@@ -1,9 +1,9 @@
-﻿import {
+﻿import type { NextFunction, Request, Response } from "express";
+import {
   createParticipant,
   verifyParticipantLogin,
   listOtherParticipants,
 } from "../services/participantService.js";
-
 import {
   createSession,
   createCsrfToken,
@@ -13,27 +13,49 @@ import {
   revokeSession,
   verifyCsrfToken,
 } from "../services/sessionService.js";
-
 import {
   disconnectSocketsForSession,
   updateSocketSessionExpiry,
 } from "../sockets/socketAuthentication.js";
-
 import {
   clearSessionCookie,
   SESSION_COOKIE_NAME,
   setSessionCookie,
 } from "../config/session.js";
+import type {
+  CreateParticipantInput,
+  CreateParticipantSessionInput,
+} from "../validators/participantValidator.js";
 
-export async function createParticipantController(req, res, next) {
+function invalidLogin(res: Response): void {
+  res.status(401).json({
+    success: false,
+    message: "Apodo o credencial inválidos.",
+  });
+}
+
+function unauthorized(res: Response): void {
+  res.status(401).json({
+    success: false,
+    message: "Sesión ausente, inválida o vencida.",
+  });
+}
+
+// Registra un participante, abre sesión y devuelve su credencial una sola vez
+export async function createParticipantController(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
   try {
-    const result = await createParticipant(req.validatedBody);
+    const body = req.validatedBody as CreateParticipantInput;
+    const result = await createParticipant(body);
     const session = result.session;
 
     setSessionCookie(res, session.sessionToken, session.expiresAt);
     res.set("Cache-Control", "no-store");
 
-    return res.status(201).json({
+    res.status(201).json({
       success: true,
       data: {
         participant: result.participant,
@@ -41,27 +63,35 @@ export async function createParticipantController(req, res, next) {
         csrfToken: session.csrfToken,
       },
     });
-  } catch (error) {
+  } catch (error: unknown) {
     next(error);
   }
 }
 
-export async function createParticipantSessionController(req, res, next) {
+// Inicia sesión validando apodo y credencial privada
+export async function createParticipantSessionController(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
   try {
+    const body = req.validatedBody as CreateParticipantSessionInput;
     const login = await verifyParticipantLogin(
-      req.validatedBody.username,
-      req.validatedBody.credential
+      body.username,
+      body.credential
     );
 
     if (!login.found) {
-      return res.status(404).json({
+      res.status(404).json({
         success: false,
         message: "Participante inexistente.",
       });
+      return;
     }
 
     if (!login.participant) {
-      return invalidLogin(res);
+      invalidLogin(res);
+      return;
     }
 
     const session = await createSession(login.participant._id);
@@ -69,7 +99,7 @@ export async function createParticipantSessionController(req, res, next) {
     setSessionCookie(res, session.sessionToken, session.expiresAt);
     res.set("Cache-Control", "no-store");
 
-    return res.status(200).json({
+    res.status(200).json({
       success: true,
       data: {
         participant: {
@@ -81,35 +111,52 @@ export async function createParticipantSessionController(req, res, next) {
         csrfToken: session.csrfToken,
       },
     });
-  } catch (error) {
+  } catch (error: unknown) {
     next(error);
   }
 }
 
-export async function getParticipantsController(req, res, next) {
+// Lista el resto de los participantes registrados
+export async function getParticipantsController(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
   try {
-    const participants = await listOtherParticipants(req.participant.id);
+    const participants = await listOtherParticipants(req.participant!.id);
 
     res.set("Cache-Control", "no-store");
 
-    return res.status(200).json({
+    res.status(200).json({
       success: true,
       data: {
         participants,
       },
     });
-  } catch (error) {
+  } catch (error: unknown) {
     next(error);
   }
 }
 
-export async function renewParticipantSessionActivityController(req, res, next) {
+// Extiende la vigencia de la sesión HTTP y sus sockets activos
+export async function renewParticipantSessionActivityController(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
   try {
-    const sessionToken = req.cookies?.[SESSION_COOKIE_NAME];
+    const sessionToken: unknown = req.cookies?.[SESSION_COOKIE_NAME];
+
+    if (typeof sessionToken !== "string") {
+      unauthorized(res);
+      return;
+    }
+
     const session = await renewSessionActivity(sessionToken);
 
     if (!session) {
-      return unauthorized(res);
+      unauthorized(res);
+      return;
     }
 
     setSessionCookie(res, sessionToken, session.expiresAt);
@@ -119,36 +166,52 @@ export async function renewParticipantSessionActivityController(req, res, next) 
       session.expiresAt
     );
 
-    return res.status(200).json({
+    res.status(200).json({
       success: true,
       data: {
         expiresAt: session.expiresAt,
       },
     });
-  } catch (error) {
+  } catch (error: unknown) {
     next(error);
   }
 }
 
-export async function recoverParticipantSessionCsrfController(req, res, next) {
+// Reemite el token CSRF derivado de la cookie de sesión vigente
+export async function recoverParticipantSessionCsrfController(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
   try {
-    const sessionToken = req.cookies?.[SESSION_COOKIE_NAME];
+    const sessionToken: unknown = req.cookies?.[SESSION_COOKIE_NAME];
+
+    if (typeof sessionToken !== "string") {
+      unauthorized(res);
+      return;
+    }
+
     const csrfToken = createCsrfToken(sessionToken);
 
     res.set("Cache-Control", "no-store");
 
-    return res.status(200).json({
+    res.status(200).json({
       success: true,
       data: { csrfToken },
     });
-  } catch (error) {
+  } catch (error: unknown) {
     next(error);
   }
 }
 
-export async function revokeParticipantSessionController(req, res, next) {
+// Cierra sesión, desconecta sockets asociados y limpia la cookie
+export async function revokeParticipantSessionController(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
   try {
-    const sessionToken = req.cookies?.[SESSION_COOKIE_NAME];
+    const sessionToken: unknown = req.cookies?.[SESSION_COOKIE_NAME];
 
     if (
       typeof sessionToken === "string" &&
@@ -163,10 +226,11 @@ export async function revokeParticipantSessionController(req, res, next) {
           sessionToken
         )
       ) {
-        return res.status(403).json({
+        res.status(403).json({
           success: false,
           message: "Token CSRF ausente o inválido.",
         });
+        return;
       }
 
       await revokeSession(sessionToken);
@@ -175,31 +239,21 @@ export async function revokeParticipantSessionController(req, res, next) {
 
     clearSessionCookie(res);
 
-    return res.status(204).end();
-  } catch (error) {
+    res.status(204).end();
+  } catch (error: unknown) {
     next(error);
   }
 }
 
-export function getMyParticipantController(req, res) {
-  return res.status(200).json({
+// Devuelve la identidad del participante autenticado
+export function getMyParticipantController(
+  req: Request,
+  res: Response
+): void {
+  res.status(200).json({
     success: true,
     data: {
       participant: req.participant,
     },
-  });
-}
-
-function invalidLogin(res) {
-  return res.status(401).json({
-    success: false,
-    message: "Apodo o credencial inválidos.",
-  });
-}
-
-function unauthorized(res) {
-  return res.status(401).json({
-    success: false,
-    message: "Sesión ausente, inválida o vencida.",
   });
 }
