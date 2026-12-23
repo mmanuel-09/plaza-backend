@@ -1,395 +1,173 @@
 # Plaza Backend
 
-API REST y servidor de comunicación en tiempo real para **Plaza**, una red social experimental desarrollada con Node.js, Express y MongoDB.
+API REST y servidor de comunicación en tiempo real para **Plaza**, una red social experimental desarrollada con Node.js, Express 5, TypeScript y MongoDB.
 
-El backend se desarrolla en un repositorio independiente del frontend. Es responsable de gestionar la identidad de los participantes, sus sesiones y la autenticación de las conexiones en tiempo real.
+El backend vive en un repositorio independiente del frontend y se encarga de la identidad de los participantes, la gestión de sesiones, las publicaciones, las conversaciones privadas, el resumen de no leídos y la autenticación de las conexiones en tiempo real.
 
 ## Tecnologías
 
-- **Node.js:** entorno de ejecución.
-- **Express 5:** servidor HTTP y API REST.
-- **MongoDB:** base de datos.
-- **Mongoose:** modelado y acceso a MongoDB.
-- **Zod:** validación de datos y variables de entorno.
-- **Socket.IO:** comunicación en tiempo real.
-- **Helmet:** protección de encabezados HTTP.
-- **CORS:** control de acceso entre frontend y backend.
-- **dotenv:** gestión de variables de entorno.
-- **express-rate-limit:** limitación de solicitudes.
+- **Node.js 24** (`type: module`)
+- **TypeScript** en modo estricto (`dist/` como salida compilada)
+- **Express 5**: servidor HTTP y API REST
+- **MongoDB** con **Mongoose 9**: persistencia y transacciones
+- **Socket.IO**: comunicación en tiempo real autenticada
+- **Zod**: validación estricta de datos de entrada, parámetros y variables de entorno
+- **Helmet**, **CORS**, **cookie-parser** y **express-rate-limit**: seguridad HTTP y control de tráfico
+- **dotenv**: carga de configuración local
 
 ## Arquitectura
 
-El proyecto utiliza una arquitectura modular, organizada por responsabilidades.
+El proyecto sigue una arquitectura modular por capas:
 
 ```text
 plaza-backend/
-│
 ├── src/
-│   ├── config/
-│   │   ├── database.js
-│   │   ├── env.js
-│   │   └── session.js
-│   │
-│   ├── controllers/
-│   │   └── participantController.js
-│   │
-│   ├── middlewares/
-│   │   ├── authenticateParticipant.js
-│   │   ├── errorHandler.js
-│   │   ├── notFound.js
-│   │   ├── validateOrigin.js
-│   │   └── validateRequest.js
-│   │
-│   ├── models/
-│   │   ├── Participant.js
-│   │   └── Session.js
-│   │
-│   ├── routes/
-│   │   └── participantRoutes.js
-│   │
-│   ├── services/
-│   │   ├── participantService.js
-│   │   └── sessionService.js
-│   │
-│   ├── sockets/
-│   │   └── socketAuthentication.js
-│   │
-│   ├── utils/
-│   │
-│   ├── validators/
-│   │   └── participantValidator.js
-│   │
-│   ├── app.js
-│   └── server.js
-│
-├── tests/
-│   ├── sessionPersistence.test.js
-│   ├── sessionSecurity.test.js
-│   └── socketAuthentication.test.js
-│
-├── .env.example
-├── .gitignore
+│   ├── config/          # Configuración de entorno, base de datos y cookies de sesión
+│   ├── controllers/     # Manejo de solicitudes y respuestas HTTP
+│   ├── middlewares/     # Autenticación, origen, validación Zod, rate limit y errores
+│   ├── models/          # Esquemas Mongoose (Participant, Session, Post, Conversation, Message)
+│   ├── routes/          # Definición de rutas REST
+│   ├── services/        # Lógica de negocio y transacciones en MongoDB
+│   ├── sockets/         # Autenticación y ciclo de vida de conexiones Socket.IO
+│   ├── types/           # Extensiones de tipos de Express
+│   ├── validators/      # Esquemas Zod e inferencia de tipos
+│   ├── app.ts           # Configuración de la aplicación Express
+│   └── server.ts        # Servidor HTTP, Socket.IO y cierre ordenado
+├── scripts/
+│   └── message-concurrency-check.js
+├── tests/               # Pruebas automatizadas ejecutadas sobre dist/
+├── dist/                # Salida JavaScript compilada (no versionada)
+├── tsconfig.json
 ├── package.json
-├── package-lock.json
-└── README.md
-```
+└── .env.example
 
-### Responsabilidades de las capas
+Identidad y sesiones
+Plaza no utiliza correo electrónico ni contraseña tradicional. El acceso funciona mediante:
 
-| Carpeta | Responsabilidad |
-|---|---|
-| `config/` | Configuración del entorno, base de datos y sesiones. |
-| `controllers/` | Recepción de solicitudes HTTP y construcción de respuestas. |
-| `middlewares/` | Autenticación, validaciones y manejo de errores. |
-| `models/` | Esquemas y modelos de MongoDB mediante Mongoose. |
-| `routes/` | Definición de las rutas de la API. |
-| `services/` | Lógica de negocio y gestión de sesiones. |
-| `sockets/` | Autenticación y control de conexiones Socket.IO. |
-| `validators/` | Validación de datos mediante Zod. |
-| `tests/` | Pruebas automatizadas. |
+Registro: nombre visible y apodo único (username). El backend genera una credencial privada aleatoria, persiste únicamente su hash y la entrega una sola vez al cliente.
 
-## Identificación de participantes
+Inicio de sesión: apodo y credencial privada.
 
-Plaza no utiliza un sistema tradicional de registro con correo electrónico y contraseña.
+Sesiones: persistidas en MongoDB (Session) con expiración deslizante de 1 hora por inactividad.
 
-El ingreso se realiza mediante:
+Cookie de sesión: HttpOnly, Secure en producción, SameSite diferenciado según entorno y Path=/.
 
-- Nombre del participante.
-- Apodo único (`username`).
+Renovación y cierre: la actividad se renueva de forma explícita desde el frontend (una conexión Socket.IO abierta no mantiene viva la sesión por sí sola). Al cerrar sesión se revoca el registro en base de datos, se desconectan los sockets asociados y se limpia la cookie.
 
-Durante el registro, el backend:
+Seguridad
+Autenticación por sesión en todas las rutas protegidas y en el handshake/eventos de Socket.IO.
 
-1. Valida los datos recibidos.
-2. Comprueba que el apodo no esté registrado.
-3. Genera un identificador único.
-4. Genera una credencial privada aleatoria.
-5. Almacena un hash SHA-256 de la credencial, no su valor original.
-6. Crea la sesión del participante.
-7. Entrega la credencial una sola vez al frontend.
-8. Establece una cookie de sesión protegida.
+Protección CSRF ligada a la sesión activa (CSRF_SECRET), validada en operaciones que modifican datos.
 
-Para iniciar sesión posteriormente se utiliza el apodo y la credencial privada.
+Validación estricta de origen (FRONTEND_URL) y CORS con credenciales.
 
-La credencial permite recuperar la identidad desde otro dispositivo. Debe conservarse de forma segura, ya que el backend no almacena su valor original.
+Rate limiting general en /api y limitadores específicos por IP y por participante en /api/conversations/unread-summary.
 
-## Gestión de sesiones
+Validación con Zod para cuerpos, parámetros y paginación.
 
-Las sesiones se administran en MongoDB mediante el modelo `Session`.
+Helmet para encabezados de seguridad y límite estricto en el tamaño del cuerpo JSON.
 
-Cada sesión está vinculada a un participante y contiene información como:
+Manejo centralizado de errores con respuestas genéricas ante fallos internos o indisponibilidad de la base de datos.
 
-- Hash del token de sesión.
-- Fecha de última actividad (`lastActivityAt`).
-- Fecha de vencimiento (`expiresAt`).
-- Marcas de tiempo de creación y actualización.
+Endpoints principales
+Salud
+Método	Endpoint	Descripción
+GET	/api/health	Estado del servidor.
+Participantes (/api/participants)
+Método	Endpoint	Descripción
+POST	/api/participants	Registrar un participante e iniciar sesión.
+POST	/api/participants/sessions	Iniciar sesión con apodo y credencial.
+GET	/api/participants/me	Obtener el participante autenticado.
+GET	/api/participants	Listar otros participantes registrados.
+POST	/api/participants/sessions/activity	Renovar la actividad de la sesión y sus sockets.
+GET	/api/participants/sessions/csrf	Recuperar el token CSRF de la sesión activa.
+DELETE	/api/participants/sessions	Cerrar y revocar la sesión actual.
+Publicaciones (/api/posts)
+Método	Endpoint	Descripción
+GET	/api/posts	Listar publicaciones paginadas por cursor.
+POST	/api/posts	Crear una publicación.
+PATCH	/api/posts/:id	Editar una publicación propia.
+DELETE	/api/posts/:id	Eliminar una publicación propia.
+Conversaciones y mensajes (/api/conversations, /api/messages)
+Método	Endpoint	Descripción
+GET	/api/conversations	Listar conversaciones del participante autenticado.
+GET	/api/conversations/unread-summary	Obtener resumen de mensajes entrantes no leídos.
+POST	/api/conversations	Crear o recuperar una conversación.
+GET	/api/conversations/:id	Obtener una conversación específica.
+PATCH	/api/conversations/:id/read	Marcar una conversación como leída.
+GET	/api/conversations/:id/messages	Listar mensajes de una conversación.
+POST	/api/conversations/:id/messages	Enviar un mensaje privado.
+DELETE	/api/messages/:id	Eliminar un mensaje propio.
+Las rutas protegidas requieren una sesión activa; las operaciones de escritura (POST, PATCH, DELETE) exigen además validación de origen y token CSRF.
 
-### Política de expiración por inactividad
+Socket.IO
+El servidor inicializa Socket.IO junto al servidor HTTP con:
 
-Plaza utiliza una expiración deslizante de una hora.
+Validación del origen antes del handshake.
 
-| Situación | Comportamiento |
-|---|---|
-| El participante ingresa a Plaza. | Se inicia su sesión. |
-| Escribe una publicación. | La sesión permanece activa. |
-| Escribe mensajes. | La sesión permanece activa. |
-| Navega, hace clic o interactúa. | Se renueva el tiempo de actividad. |
-| Permanece una hora sin actividad. | La sesión vence automáticamente. |
-| Cierra el navegador sin cerrar sesión. | La sesión no se revoca; vence una hora después de su última actividad. |
-| Presiona «Cerrar sesión». | La sesión se revoca inmediatamente. |
+Lectura de la cookie de sesión y verificación contra MongoDB.
 
-La conexión abierta de Socket.IO por sí sola no cuenta como actividad.
+Revalidación de sesión en cada evento entrante.
 
-La renovación se realiza mediante solicitudes explícitas al backend. No se utiliza un heartbeat para mantener activa una sesión sin interacción del participante.
+Desconexión automática al vencer o revocarse la sesión.
 
-### Cookie de sesión
+Sincronización del vencimiento cuando se renueva la actividad HTTP.
 
-La sesión se identifica mediante una cookie con las siguientes características:
+El seguimiento de sockets activos vive en memoria del proceso. Si el backend se escala horizontalmente a múltiples instancias, se requerirá un adaptador compartido (por ejemplo, Redis).
 
-- `HttpOnly`: no permite acceder al token desde JavaScript del navegador.
-- `Secure`: se activa en producción.
-- `SameSite`: configuración diferenciada para desarrollo y producción.
-- `Path=/`: disponible para las rutas correspondientes del backend.
-- Expiración alineada con la duración de la sesión.
+Variables de entorno
+Copiá .env.example como .env y completá los valores localmente (nunca subas .env ni secretos reales al repositorio):
 
-El cierre voluntario revoca la sesión almacenada y elimina la cookie.
-
-## Seguridad
-
-El backend incorpora diferentes mecanismos de protección:
-
-### Autenticación
-
-- Identificación mediante credencial privada.
-- Sesiones persistidas en MongoDB.
-- Tokens almacenados mediante hashes.
-- Verificación de la sesión en las solicitudes protegidas.
-- Validación de vencimiento e inactividad.
-
-### Protección CSRF
-
-- Token CSRF derivado mediante HMAC-SHA256.
-- Secreto independiente configurado mediante `CSRF_SECRET`.
-- Validación del token en operaciones que modifican información.
-- Validación del origen de las solicitudes.
-- Respuestas de configuración CSRF sin caché.
-
-### Otras medidas
-
-- Validación del origen mediante `FRONTEND_URL`.
-- CORS con credenciales.
-- Helmet para encabezados HTTP.
-- Límite de tamaño del cuerpo JSON.
-- Limitación de solicitudes mediante `express-rate-limit`.
-- Validación de datos con Zod.
-- Manejo centralizado de errores.
-- Respuestas genéricas ante errores internos y de conexión con MongoDB.
-
-## API REST
-
-Las rutas de participantes se encuentran bajo `/api/participants`.
-
-| Método | Endpoint | Función |
-|---|---|---|
-| POST | `/api/participants` | Registrar un participante e iniciar su sesión. |
-| POST | `/api/participants/sessions` | Iniciar sesión con apodo y credencial. |
-| GET | `/api/participants/me` | Consultar el participante autenticado. |
-| POST | `/api/participants/sessions/activity` | Renovar la actividad de la sesión. |
-| GET | `/api/participants/sessions/csrf` | Recuperar el token CSRF de la sesión activa. |
-| DELETE | `/api/participants/sessions` | Cerrar sesión y revocar la sesión actual. |
-| GET | `/api/health` | Comprobar el estado del servidor. |
-
-Las operaciones protegidas requieren una sesión válida. Las operaciones que modifican información también están sujetas a los controles de origen y CSRF correspondientes.
-
-## Comunicación con Socket.IO
-
-El servidor inicializa Socket.IO junto con el servidor HTTP.
-
-Actualmente incorpora:
-
-- Autenticación de conexiones mediante la cookie de sesión.
-- Validación del origen de la conexión.
-- Identificación del participante desde la base de datos.
-- Verificación de la sesión durante los eventos.
-- Control de vencimiento de sesiones.
-- Desconexión de conexiones cuando una sesión vence o se revoca.
-- Actualización del vencimiento de las conexiones cuando se renueva la actividad HTTP.
-
-La conexión Socket.IO no renueva por sí misma la sesión.
-
-**Nota de arquitectura:** el seguimiento de conexiones y la desconexión inmediata se administran dentro del proceso del servidor. Si en el futuro se utilizan varias instancias del backend, será necesario incorporar un mecanismo compartido, como Redis y un adaptador de Socket.IO.
-
-La mensajería, las publicaciones y la presencia de participantes todavía no están implementadas en este backend.
-
-## Configuración del entorno
-
-Crear un archivo `.env` en la raíz del proyecto.
-
-Utilizar `.env.example` como plantilla.
-
-Variables necesarias:
-
-```env
+Fragmento de código
 NODE_ENV=development
 PORT=4000
 MONGODB_URI=
 CSRF_SECRET=
 FRONTEND_URL=http://localhost:5173
-```
-
-### Descripción de las variables
-
-| Variable | Descripción |
-|---|---|
-| `NODE_ENV` | Entorno de ejecución: development, test o production. |
-| `PORT` | Puerto del servidor. |
-| `MONGODB_URI` | Cadena de conexión a MongoDB. |
-| `CSRF_SECRET` | Secreto independiente de al menos 32 caracteres. |
-| `FRONTEND_URL` | Origen autorizado del frontend, sin rutas ni parámetros. |
-
-`MONGODB_URI` debe contener la cadena de conexión correspondiente a la instancia utilizada. En el entorno de desarrollo actual se utiliza MongoDB Atlas.
-
-Las transacciones de MongoDB requieren una implementación compatible con replica sets, como MongoDB Atlas.
-
-El valor de `FRONTEND_URL` debe coincidir exactamente con el origen real del frontend. El ejemplo utiliza el puerto habitual de desarrollo de Vite; si el frontend utiliza otro puerto, debe actualizarse.
-
-### Seguridad de las variables
-
-- No publicar el archivo `.env`.
-- No compartir credenciales ni secretos.
-- No incluir secretos reales en `.env.example`.
-- Configurar las variables de producción directamente en el proveedor de hosting.
-
-## Instalación
-
-Clonar el repositorio:
-
-```bash
-git clone https://github.com/mmanuel-09/plaza-backend.git
-```
-
-Ingresar a la carpeta:
-
-```bash
+Variable	Descripción
+NODE_ENV	development, test o production.
+PORT	Puerto HTTP del servidor.
+MONGODB_URI	Cadena de conexión a MongoDB (requiere replica set para transacciones).
+CSRF_SECRET	Secreto independiente de al menos 32 caracteres.
+FRONTEND_URL	Origen exacto autorizado del frontend.
+Instalación y comandos
+Bash
+git clone [https://github.com/mmanuel-09/plaza-backend.git](https://github.com/mmanuel-09/plaza-backend.git)
 cd plaza-backend
-```
-
-Instalar dependencias:
-
-```bash
 npm install
-```
+En PowerShell, creá el archivo local de entorno:
 
-Crear el archivo de configuración local:
-
-```powershell
+PowerShell
 Copy-Item .env.example .env
-```
+Comandos disponibles:
 
-Completar las variables necesarias antes de iniciar el servidor.
+Bash
+npm run lint     # Verificación de tipos con TypeScript (tsc --noEmit)
+npm run build    # Compila src/ hacia dist/
+npm run dev      # Compila y ejecuta dist/server.js en modo watch
+npm start        # Inicia el servidor compilado en producción (node dist/server.js)
+npm test         # Ejecuta la suite automatizada (node --test sobre dist/)
+Pruebas automatizadas
+Las pruebas (tests/*.test.js) importan los módulos compilados en dist/, por lo que se debe ejecutar npm run build antes de npm test. Cubren:
 
-## Ejecución
+Persistencia, renovación y expiración de sesiones.
 
-### Desarrollo
+Protección CSRF, validación de origen y manejo de errores.
 
-```bash
-npm run dev
-```
+Autenticación y ciclo de vida de conexiones Socket.IO.
 
-Utiliza `node --watch` para reiniciar el servidor cuando se modifican los archivos.
+Limitadores de tráfico (rateLimiters).
 
-### Producción
+Módulo de publicaciones, lectura de conversaciones, resumen de no leídos y borrado transaccional de mensajes.
 
-```bash
-npm start
-```
+Despliegue
+Para proveedores como Render:
 
-### Pruebas
+Build Command: npm ci && npm run build
 
-```bash
-npm test
-```
+Start Command: npm start
 
-### Auditoría de dependencias
+Configurá las variables de entorno directamente en el panel del proveedor.
 
-```bash
-npm audit
-```
-
-## Endpoint de salud
-
-Para comprobar el funcionamiento del servidor:
-
-```http
-GET /api/health
-```
-
-Dirección local:
-
-```text
-http://localhost:4000/api/health
-```
-
-La respuesta informa si la API está funcionando correctamente.
-
-## Pruebas automatizadas
-
-El proyecto cuenta con pruebas para verificar:
-
-- Persistencia de sesiones.
-- Expiración por inactividad.
-- Renovación de sesiones.
-- Protección CSRF y validación de origen.
-- Cierre y revocación de sesiones.
-- Autenticación de conexiones Socket.IO.
-- Desconexión de sockets cuando una sesión vence o se revoca.
-- Comportamiento de las sesiones ante errores y escenarios de seguridad.
-
-En la última ejecución registrada se aprobaron las 17 pruebas automatizadas.
-
-La última auditoría de dependencias registrada no informó vulnerabilidades.
-
-Estos resultados corresponden a las ejecuciones realizadas durante el desarrollo y deben volver a comprobarse después de futuros cambios.
-
-## Frontend
-
-El frontend de Plaza se desarrolla en un repositorio independiente.
-
-Repositorio local de trabajo: `plaza-red-social`.
-
-La integración se realizará mediante:
-
-- API REST para las operaciones HTTP.
-- Cookies de sesión para identificar al participante.
-- Credenciales con CORS para las solicitudes entre frontend y backend.
-- Socket.IO para futuras funcionalidades en tiempo real.
-
-La integración completa todavía debe realizarse y probarse.
-
-## Funcionalidades pendientes
-
-El backend todavía no implementa:
-
-- Creación y consulta de publicaciones.
-- Edición y eliminación de publicaciones.
-- Creación de conversaciones.
-- Envío y recepción de mensajes privados.
-- Historial de mensajes.
-- Contadores de mensajes no leídos.
-- Notificaciones en tiempo real.
-- Presencia de participantes conectados.
-- Moderación y bloqueo de participantes.
-- Reporte de contenido.
-
-Estas funcionalidades se desarrollarán en etapas posteriores.
-
-## Estado del proyecto
-
-**Plaza Backend se encuentra en etapa de desarrollo.**
-
-La infraestructura inicial, la conexión con MongoDB, la identificación de participantes, la gestión segura de sesiones, la autenticación de Socket.IO y las pruebas de seguridad ya están implementadas.
-
-El siguiente paso es completar la auditoría final, integrar el frontend y continuar con los módulos funcionales de la red social.
-
----
-
-**Repositorio:** [Plaza Backend](https://github.com/mmanuel-09/plaza-backend)
+Licencia
+ISC
