@@ -1,6 +1,6 @@
-
 import { z } from "zod";
 
+// Valida el ObjectId del mensaje en params de ruta
 export const messageIdParamsSchema = z
   .object({
     id: z
@@ -11,3 +11,6 @@ export const messageIdParamsSchema = z
       ),
   })
   .strict();
+
+// Tipo inferido para controladores y servicios
+export type MessageIdParams = z.infer<typeof messageIdParamsSchema>;
